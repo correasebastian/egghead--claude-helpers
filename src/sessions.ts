@@ -151,7 +151,7 @@ export async function getSessions(options: {
         id: sessionId,
         project: projectPath.split("/").pop() || projectDir,
         projectPath,
-        originalDir: normalizedDir,
+        originalDir,
         filePath,
         firstMessage,
         messageCount,
