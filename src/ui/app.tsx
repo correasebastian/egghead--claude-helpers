@@ -24,6 +24,7 @@ interface SearchResult {
   matchedContent: string;
   score: number;
   query?: string;
+  messageType?: "user" | "assistant";
 }
 
 interface Agent {
@@ -231,6 +232,8 @@ function SessionDetailPage({
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<SessionMessage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
 
   useEffect(() => {
     Promise.all([
@@ -244,6 +247,46 @@ function SessionDetailPage({
       })
       .catch(() => setLoading(false));
   }, [sessionId]);
+
+  // Find matching message indices
+  const matchingIndices = searchQuery.trim()
+    ? messages.reduce<number[]>((acc, msg, i) => {
+        if (msg.content.toLowerCase().includes(searchQuery.toLowerCase())) {
+          acc.push(i);
+        }
+        return acc;
+      }, [])
+    : [];
+
+  const matchCount = matchingIndices.length;
+
+  // Reset current match when search changes
+  useEffect(() => {
+    setCurrentMatchIndex(0);
+  }, [searchQuery]);
+
+  // Scroll to current match
+  useEffect(() => {
+    if (matchingIndices.length > 0 && currentMatchIndex < matchingIndices.length) {
+      const msgIndex = matchingIndices[currentMatchIndex];
+      const element = document.getElementById(`message-${msgIndex}`);
+      if (element) {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  }, [currentMatchIndex, matchingIndices]);
+
+  const goToNextMatch = () => {
+    if (matchCount > 0) {
+      setCurrentMatchIndex((prev) => (prev + 1) % matchCount);
+    }
+  };
+
+  const goToPrevMatch = () => {
+    if (matchCount > 0) {
+      setCurrentMatchIndex((prev) => (prev - 1 + matchCount) % matchCount);
+    }
+  };
 
   if (loading) {
     return (
@@ -280,37 +323,102 @@ function SessionDetailPage({
         </div>
       </div>
 
-      <div className="space-y-4">
-        {messages.map((msg, i) => (
-          <div
-            key={i}
-            className={`flex ${msg.type === "user" ? "justify-end" : "justify-start"}`}
-          >
-            <div
-              className={`max-w-[80%] rounded-lg p-4 ${
-                msg.type === "user"
-                  ? "bg-dark-accent/20 border border-dark-accent/30"
-                  : "bg-dark-surface border border-dark-border"
-              }`}
+      {/* Search bar */}
+      <div className="mb-6 flex items-center gap-3">
+        <div className="relative flex-1 max-w-md">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
+            placeholder="Search in conversation..."
+            className="w-full bg-dark-surface border border-dark-border rounded-lg px-4 py-2 pr-20 text-sm focus:outline-none focus:border-dark-accent"
+          />
+          {searchQuery && (
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-dark-muted">
+              {matchCount > 0 ? `${currentMatchIndex + 1}/${matchCount}` : "0/0"}
+            </span>
+          )}
+        </div>
+        {matchCount > 0 && (
+          <div className="flex gap-1">
+            <button
+              onClick={goToPrevMatch}
+              className="px-2 py-1.5 bg-dark-surface border border-dark-border rounded hover:border-dark-accent/50 text-sm"
             >
-              <div className="text-xs text-dark-muted mb-2">
-                {msg.type === "user" ? "You" : "Claude"}
-                {msg.timestamp && ` • ${formatTime(msg.timestamp)}`}
-              </div>
-              <div className="text-dark-text whitespace-pre-wrap break-words">
-                <MessageContent content={msg.content} />
+              ↑
+            </button>
+            <button
+              onClick={goToNextMatch}
+              className="px-2 py-1.5 bg-dark-surface border border-dark-border rounded hover:border-dark-accent/50 text-sm"
+            >
+              ↓
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-4">
+        {messages.map((msg, i) => {
+          const isMatch = matchingIndices.includes(i);
+          const isCurrentMatch = matchingIndices[currentMatchIndex] === i;
+
+          return (
+            <div
+              key={i}
+              id={`message-${i}`}
+              className={`flex ${msg.type === "user" ? "justify-end" : "justify-start"}`}
+            >
+              <div
+                className={`max-w-[80%] rounded-lg p-4 ${
+                  msg.type === "user"
+                    ? "bg-dark-accent/20 border border-dark-accent/30"
+                    : "bg-dark-surface border border-dark-border"
+                } ${isCurrentMatch ? "ring-2 ring-yellow-500/50" : ""} ${
+                  isMatch && !isCurrentMatch ? "ring-1 ring-yellow-500/30" : ""
+                }`}
+              >
+                <div className="text-xs text-dark-muted mb-2">
+                  {msg.type === "user" ? "You" : "Claude"}
+                  {msg.timestamp && ` • ${formatTime(msg.timestamp)}`}
+                </div>
+                <div className="text-dark-text whitespace-pre-wrap break-words">
+                  <MessageContent content={msg.content} searchQuery={searchQuery} />
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function MessageContent({ content }: { content: string }) {
+function MessageContent({ content, searchQuery = "" }: { content: string; searchQuery?: string }) {
   // Simple code block detection
   const parts = content.split(/(```[\s\S]*?```)/g);
+
+  const highlightText = (text: string): React.ReactNode => {
+    if (!searchQuery.trim()) return text;
+
+    const query = searchQuery.toLowerCase();
+    const lowerText = text.toLowerCase();
+    const idx = lowerText.indexOf(query);
+
+    if (idx === -1) return text;
+
+    // Recursively highlight all occurrences
+    const before = text.slice(0, idx);
+    const match = text.slice(idx, idx + searchQuery.length);
+    const after = text.slice(idx + searchQuery.length);
+
+    return (
+      <>
+        {before}
+        <mark className="bg-yellow-500/40 text-dark-text rounded px-0.5">{match}</mark>
+        {highlightText(after)}
+      </>
+    );
+  };
 
   return (
     <>
@@ -327,19 +435,47 @@ function MessageContent({ content }: { content: string }) {
               {lang && (
                 <div className="text-dark-muted text-xs mb-2">{lang}</div>
               )}
-              <code>{code}</code>
+              <code>{highlightText(code)}</code>
             </pre>
           );
         }
-        return <span key={i}>{part}</span>;
+        return <span key={i}>{highlightText(part)}</span>;
       })}
     </>
   );
 }
 
 interface SearchResponse {
+  results: SearchResult[];
+  method: "semantic" | "text";
+  query: string;
+}
+
+interface SearchApiResponse {
   error?: string;
   results?: SearchResult[];
+  method?: "semantic" | "text";
+  query?: string;
+}
+
+function highlightMatches(text: string, query: string): React.ReactNode {
+  if (!query.trim()) return text;
+
+  const queryLower = query.toLowerCase();
+  const words = queryLower.split(/\s+/).filter(w => w.length > 2);
+
+  if (words.length === 0) return text;
+
+  // Build regex pattern for all query words
+  const pattern = new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  const parts = text.split(pattern);
+
+  return parts.map((part, i) => {
+    if (words.some(w => part.toLowerCase() === w)) {
+      return <mark key={i} className="bg-yellow-500/40 text-dark-text rounded px-0.5">{part}</mark>;
+    }
+    return part;
+  });
 }
 
 function SearchPage({
@@ -351,10 +487,28 @@ function SearchPage({
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchMethod, setSearchMethod] = useState<"semantic" | "text" | null>(null);
 
-  const search = useCallback(async (q: string) => {
+  // Filters
+  const [days, setDays] = useState<number>(30);
+  const [searchType, setSearchType] = useState<"user" | "assistant" | "both">("both");
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [filterProject, setFilterProject] = useState("");
+
+  // Load sessions for project filter
+  useEffect(() => {
+    fetch("/api/sessions?limit=500")
+      .then((r) => r.json())
+      .then((data: Session[]) => setSessions(data))
+      .catch(() => {});
+  }, []);
+
+  const projects = [...new Set(sessions.map((s) => s.project))].sort();
+
+  const search = useCallback(async (q: string, d: number, st: string, proj: string) => {
     if (!q.trim()) {
       setResults([]);
+      setSearchMethod(null);
       return;
     }
 
@@ -362,14 +516,23 @@ function SearchPage({
     setError(null);
 
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-      const data: SearchResult[] | { error: string } = await res.json();
+      const params = new URLSearchParams({
+        q,
+        days: String(d),
+        searchType: st,
+      });
+      if (proj) params.set("project", proj);
 
-      if ("error" in data) {
+      const res = await fetch(`/api/search?${params}`);
+      const data: SearchApiResponse = await res.json();
+
+      if (data.error) {
         setError(data.error);
         setResults([]);
-      } else {
-        setResults(data);
+        setSearchMethod(null);
+      } else if (data.results) {
+        setResults(data.results);
+        setSearchMethod(data.method || "text");
       }
     } catch {
       setError("Search failed");
@@ -380,21 +543,68 @@ function SearchPage({
 
   // Debounced search
   useEffect(() => {
-    const timer = setTimeout(() => void search(query), 300);
+    const timer = setTimeout(() => void search(query, days, searchType, filterProject), 300);
     return () => clearTimeout(timer);
-  }, [query, search]);
+  }, [query, days, searchType, filterProject, search]);
 
   return (
     <div className="p-6">
-      <h2 className="text-2xl font-bold mb-6">Search</h2>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-2xl font-bold">Search</h2>
+        {searchMethod && (
+          <span className={`text-xs px-2 py-1 rounded ${
+            searchMethod === "semantic"
+              ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
+              : "bg-dark-border text-dark-muted"
+          }`} title={searchMethod === "semantic" ? "Using AI-powered semantic search" : "Using keyword text search"}>
+            {searchMethod === "semantic" ? "Semantic" : "Text"} Search
+          </span>
+        )}
+      </div>
 
       <input
         type="text"
         value={query}
         onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
         placeholder="Search across all sessions..."
-        className="w-full bg-dark-surface border border-dark-border rounded-lg px-4 py-3 text-lg mb-6 focus:outline-none focus:border-dark-accent"
+        className="w-full bg-dark-surface border border-dark-border rounded-lg px-4 py-3 text-lg mb-4 focus:outline-none focus:border-dark-accent"
       />
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3 mb-6">
+        <select
+          value={filterProject}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => setFilterProject(e.target.value)}
+          className="bg-dark-surface border border-dark-border rounded px-3 py-1.5 text-sm"
+        >
+          <option value="">All Projects</option>
+          {projects.map((p) => (
+            <option key={p} value={p}>{p}</option>
+          ))}
+        </select>
+
+        <select
+          value={days}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => setDays(Number(e.target.value))}
+          className="bg-dark-surface border border-dark-border rounded px-3 py-1.5 text-sm"
+        >
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+          <option value={365}>Last year</option>
+          <option value={9999}>All time</option>
+        </select>
+
+        <select
+          value={searchType}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => setSearchType(e.target.value as typeof searchType)}
+          className="bg-dark-surface border border-dark-border rounded px-3 py-1.5 text-sm"
+        >
+          <option value="both">All Messages</option>
+          <option value="user">User Only</option>
+          <option value="assistant">Assistant Only</option>
+        </select>
+      </div>
 
       {error && (
         <div className="bg-red-500/20 border border-red-500/50 rounded-lg p-4 mb-6 text-red-400">
@@ -406,6 +616,12 @@ function SearchPage({
         <div className="text-dark-muted">Searching...</div>
       )}
 
+      {!loading && results.length > 0 && (
+        <div className="text-dark-muted text-sm mb-3">
+          {results.length} result{results.length !== 1 ? "s" : ""} found
+        </div>
+      )}
+
       <div className="space-y-3">
         {results.map((result, i) => (
           <div
@@ -414,14 +630,27 @@ function SearchPage({
             className="bg-dark-surface border border-dark-border rounded-lg p-4 cursor-pointer hover:border-dark-accent/50 transition-colors"
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="text-dark-accent font-medium">
-                {result.session.project}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-dark-accent font-medium">
+                  {result.session.project}
+                </span>
+                {result.messageType && (
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${
+                    result.messageType === "user"
+                      ? "bg-dark-accent/20 text-dark-accent"
+                      : "bg-dark-border text-dark-muted"
+                  }`}>
+                    {result.messageType}
+                  </span>
+                )}
+              </div>
               <span className="text-dark-success text-sm">
                 {(result.score * 100).toFixed(0)}% match
               </span>
             </div>
-            <p className="text-dark-text text-sm">{result.matchedContent}</p>
+            <p className="text-dark-text text-sm">
+              {highlightMatches(result.matchedContent, query)}
+            </p>
           </div>
         ))}
       </div>

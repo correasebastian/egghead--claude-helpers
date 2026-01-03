@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { getSessions, getSessionMessages } from "../sessions";
-import { semanticSearch } from "../search";
+import { search } from "../search";
 import { listAgents } from "../agents";
-import type { Session } from "../types";
+import type { Session, SearchResponse } from "../types";
 
 const app = new Hono();
 
@@ -50,12 +50,14 @@ app.get("/api/search", async (c) => {
     return c.json({ error: "Query parameter 'q' is required" }, 400);
   }
 
-  const days = c.req.query("days") ? Number(c.req.query("days")) : 7;
+  const days = c.req.query("days") ? Number(c.req.query("days")) : 30;
   const topK = c.req.query("topK") ? Number(c.req.query("topK")) : 20;
+  const project = c.req.query("project") || undefined;
+  const searchType = (c.req.query("searchType") as "user" | "assistant" | "both") || "both";
 
   try {
-    const results = await semanticSearch(query, { days, topK });
-    return c.json(results);
+    const response = await search(query, { days, topK, project, searchType });
+    return c.json(response);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Search failed";
     return c.json({ error: message }, 500);
