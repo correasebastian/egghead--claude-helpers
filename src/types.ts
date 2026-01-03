@@ -30,6 +30,13 @@ export interface SearchResult {
   matchedContent: string;
   score: number;
   query?: string;  // The original search query for context
+  messageType?: "user" | "assistant";  // Which type of message matched
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  method: "semantic" | "text";
+  query: string;
 }
 
 export interface Agent {

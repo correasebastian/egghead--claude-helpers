@@ -11,10 +11,14 @@
   },
   "scripts": {
     "dev": "bun run index.ts",
-    "link": "bun link"
+    "link": "bun link",
+    "ui": "bun run src/ui/server.ts",
+    "check": "bun x tsc --noEmit"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0"
   },
   "peerDependencies": {
     "typescript": "^5"
@@ -23,8 +27,11 @@
     "@inquirer/prompts": "^8.0.1",
     "chalk": "^5.6.2",
     "glob": "^13.0.0",
+    "hono": "^4.0.0",
     "marked": "^17.0.1",
     "marked-terminal": "^7.3.0",
-    "ora": "^9.0.0"
+    "ora": "^9.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
   }
 }

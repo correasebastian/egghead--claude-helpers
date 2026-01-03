@@ -171,3 +171,24 @@ export async function extractAllUserMessages(options: {
 
   return results;
 }
+
+export async function extractAllMessages(options: {
+  days?: number;
+  project?: string;
+  searchType?: "user" | "assistant" | "both";
+} = {}): Promise<Array<{ session: Session; content: string; type: "user" | "assistant" }>> {
+  const { searchType = "both", days, project } = options;
+  const sessions = await getSessions({ limit: 1000, days, project });
+  const results: Array<{ session: Session; content: string; type: "user" | "assistant" }> = [];
+
+  for (const session of sessions) {
+    const messages = await getSessionMessages(session);
+    for (const msg of messages) {
+      if (searchType === "both" || msg.type === searchType) {
+        results.push({ session, content: msg.content, type: msg.type });
+      }
+    }
+  }
+
+  return results;
+}
