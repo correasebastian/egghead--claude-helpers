@@ -203,6 +203,9 @@ function SessionsPage({
                     {session.messageCount} messages
                   </span>
                 </div>
+                <div className="text-dark-muted text-xs font-mono mb-1 truncate" title={session.originalDir}>
+                  {session.originalDir}
+                </div>
                 <p className="text-dark-text truncate">{session.firstMessage}</p>
               </div>
               <div className="text-dark-muted text-sm ml-4">
@@ -629,7 +632,7 @@ function SearchPage({
             onClick={() => navigate("session", result.session.id)}
             className="bg-dark-surface border border-dark-border rounded-lg p-4 cursor-pointer hover:border-dark-accent/50 transition-colors"
           >
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
                 <span className="text-dark-accent font-medium">
                   {result.session.project}
@@ -647,6 +650,9 @@ function SearchPage({
               <span className="text-dark-success text-sm">
                 {(result.score * 100).toFixed(0)}% match
               </span>
+            </div>
+            <div className="text-dark-muted text-xs font-mono mb-2 truncate" title={result.session.originalDir}>
+              {result.session.originalDir}
             </div>
             <p className="text-dark-text text-sm">
               {highlightMatches(result.matchedContent, query)}
@@ -907,6 +913,9 @@ function TimelinePage({
                       <span className="text-dark-muted text-xs">
                         {formatTime(session.modifiedAt)}
                       </span>
+                    </div>
+                    <div className="text-dark-muted text-xs font-mono mb-1 truncate" title={session.originalDir}>
+                      {session.originalDir}
                     </div>
                     <p className="text-dark-text text-sm truncate">
                       {session.firstMessage}

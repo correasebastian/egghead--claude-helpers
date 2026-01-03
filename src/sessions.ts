@@ -1,10 +1,74 @@
 import { glob } from "glob";
-import { readFile, stat } from "fs/promises";
+import { readFile, stat, access } from "fs/promises";
 import { basename, dirname } from "path";
 import { homedir } from "os";
 import type { Session, JsonlEntry, SessionMessage } from "./types";
 
 const PROJECTS_DIR = `${homedir()}/.claude/projects`;
+
+import { existsSync } from "fs";
+
+/**
+ * Decode Claude's encoded project path back to the real filesystem path.
+ * Claude encodes paths by replacing / with - and _ with -
+ * We recursively try combinations to find a path that exists.
+ */
+function decodeProjectPath(encoded: string): string {
+  // Remove leading dash
+  const withoutLeading = encoded.startsWith("-") ? encoded.slice(1) : encoded;
+  const parts = withoutLeading.split("-");
+
+  // Try to find a valid path by testing combinations
+  const decoded = findValidPath(parts, 0, "/");
+  return decoded || "/" + parts.join("/"); // Fallback to simple replacement
+}
+
+/**
+ * Recursively find a valid filesystem path from encoded parts.
+ */
+function findValidPath(parts: string[], startIdx: number, currentPath: string): string | null {
+  if (startIdx >= parts.length) {
+    return currentPath;
+  }
+
+  // Try combining multiple parts with different separators
+  // Start with longest combinations first
+  for (let endIdx = parts.length; endIdx > startIdx; endIdx--) {
+    const segment = parts.slice(startIdx, endIdx);
+
+    // Try different join characters: underscore, hyphen, or as-is (single part)
+    const variations: string[] = [];
+
+    if (segment.length === 1) {
+      variations.push(segment[0]!);
+    } else {
+      // Try underscore (for usernames like correa_s)
+      variations.push(segment.join("_"));
+      // Try hyphen (for folder names like claude-helpers)
+      variations.push(segment.join("-"));
+    }
+
+    for (const variation of variations) {
+      const testPath = currentPath + (currentPath === "/" ? "" : "/") + variation;
+
+      // If this is the full path or a valid intermediate directory, continue
+      if (endIdx === parts.length) {
+        // Final segment - check if full path exists
+        if (existsSync(testPath)) {
+          return testPath;
+        }
+      } else {
+        // Intermediate segment - check if directory exists
+        if (existsSync(testPath)) {
+          const result = findValidPath(parts, endIdx, testPath);
+          if (result) return result;
+        }
+      }
+    }
+  }
+
+  return null;
+}
 
 export async function getSessions(options: {
   limit?: number;
@@ -77,16 +141,11 @@ export async function getSessions(options: {
 
       const projectDir = basename(dirname(filePath));
       // Convert encoded path back to real filesystem path
-      // e.g., "-Users-johnlindquist-dev-myproject" -> "/Users/johnlindquist/dev/myproject"
-      // Note: "--" in the encoded path represents "." (e.g., "--config" -> "/.config")
-      const originalDir = projectDir
-        .replace(/--/g, "/.")  // Handle dot directories first (--config -> /.config)
-        .replace(/-/g, "/")     // Then replace remaining dashes with slashes
-        .replace(/^\//, "");    // Remove leading slash, we'll add it back
-      const normalizedDir = "/" + originalDir;
-      const projectPath = projectDir
-        .replace(/-/g, "/")
-        .replace(/^\/Users\/[^/]+\//, "~/");
+      // Claude encodes paths by replacing / with - and _ with -
+      // e.g., "-Users-correa_s-Documents-myproject" -> "/Users/correa_s/Documents/myproject"
+      // We need to try different combinations since - could be / or _ or literal -
+      const originalDir = decodeProjectPath(projectDir);
+      const projectPath = originalDir.replace(/^\/Users\/[^/]+\//, "~/");
 
       sessions.push({
         id: sessionId,
